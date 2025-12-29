@@ -1,132 +1,33 @@
-// =============================
-// PIN DEFINITIONS
-// =============================
-#define F1   22
-#define F2   24
-#define MS1  27
-#define MS2  26
-
-#define L_FWD  6
-#define L_REV  7
-#define R_FWD  9
-#define R_REV  8
+#include "Config.h"
+#include "MotorController.h"
+#include "ColorSensor.h"
 
 // =============================
-// TCS3200 COLOR SENSOR PINS
+// OBJECTS
 // =============================
-#define TCS_S2  37
-#define TCS_S3  38
-#define TCS_OUT 36
+MotorController motors;
+ColorSensor colorSensor;
 
 // =============================
 // VARIABLES
 // =============================
 int counter = 0;
-int baseSpeed = 80;
-int turnSpeed = 90;
-
 bool junctionActive = false;
 unsigned long lastJunctionTime = 0;
 const unsigned long junctionDebounceMs = 250;
 bool enableJunctionCount = true;
 
 // ---- COLOR STATE ----
-unsigned long R, G, B;
 int blueDetectedAt = 0;  
 // 0 = none, 8 / 13 / 18 = where blue was detected
 
-// =============================
-// MOTOR FUNCTIONS
-// =============================
-void motorForward() {
-  analogWrite(L_FWD, baseSpeed);
-  analogWrite(L_REV, 0);
-  analogWrite(R_FWD, baseSpeed);
-  analogWrite(R_REV, 0);
-}
-
-void motorBackward() {
-  analogWrite(L_FWD, 0);
-  analogWrite(L_REV, baseSpeed);
-  analogWrite(R_FWD, 0);
-  analogWrite(R_REV, baseSpeed);
-}
-
-void motorStop() {
-  analogWrite(L_FWD, 0);
-  analogWrite(L_REV, 0);
-  analogWrite(R_FWD, 0);
-  analogWrite(R_REV, 0);
-}
-
-void turnLeft() {
-  analogWrite(L_FWD, 0);
-  analogWrite(L_REV, turnSpeed);
-  analogWrite(R_FWD, turnSpeed);
-  analogWrite(R_REV, 0);
-}
-
-void turnRight() {
-  analogWrite(L_FWD, turnSpeed);
-  analogWrite(L_REV, 0);
-  analogWrite(R_FWD, 0);
-  analogWrite(R_REV, turnSpeed);
-}
-
-void steerLeft() {
-  analogWrite(L_FWD, baseSpeed - 25);
-  analogWrite(L_REV, 0);
-  analogWrite(R_FWD, baseSpeed);
-  analogWrite(R_REV, 0);
-}
-
-void steerRight() {
-  analogWrite(L_FWD, baseSpeed);
-  analogWrite(L_REV, 0);
-  analogWrite(R_FWD, baseSpeed - 25);
-  analogWrite(R_REV, 0);
-}
-
 void completeTurnAndCount() {
   delay(380);
-  motorForward();
+  motors.forward();
   counter++;
   delay(120);
-  motorForward();
+  motors.forward();
   delay(180);
-}
-
-// =============================
-// COLOR READ (YOUR LOGIC)
-// =============================
-bool detectBlue() {
-
-  digitalWrite(TCS_S2, LOW);
-  digitalWrite(TCS_S3, LOW);
-  R = pulseIn(TCS_OUT, LOW);
-
-  digitalWrite(TCS_S2, LOW);
-  digitalWrite(TCS_S3, HIGH);
-  B = pulseIn(TCS_OUT, LOW);
-
-  digitalWrite(TCS_S2, HIGH);
-  digitalWrite(TCS_S3, HIGH);
-  G = pulseIn(TCS_OUT, LOW);
-
-  Serial.print("R=");
-  Serial.print(R);
-  Serial.print(" G=");
-  Serial.print(G);
-  Serial.print(" B=");
-  Serial.print(B);
-
-  if (R <= 900 && G <= 800 && B <= 800) {
-    Serial.println(" --> WHITE");
-    return false;
-  } else {
-    Serial.println(" --> BLUE");
-    return true;
-  }
 }
 
 // =============================
@@ -138,17 +39,11 @@ void setup() {
   pinMode(MS1, INPUT);
   pinMode(MS2, INPUT);
 
-  pinMode(L_FWD, OUTPUT);
-  pinMode(L_REV, OUTPUT);
-  pinMode(R_FWD, OUTPUT);
-  pinMode(R_REV, OUTPUT);
-
-  pinMode(TCS_S2, OUTPUT);
-  pinMode(TCS_S3, OUTPUT);
-  pinMode(TCS_OUT, INPUT);
+  motors.init();
+  colorSensor.init();
 
   Serial.begin(9600);
-  motorStop();
+  motors.stop();
   delay(500);
 }
 
@@ -162,10 +57,10 @@ void loop() {
   int m1 = digitalRead(MS1);
   int m2 = digitalRead(MS2);
 
-  if (f1 == 0 && f2 == 0) motorForward();
-  else if (f1 == 0 && f2 == 1) steerRight();
-  else if (f1 == 1 && f2 == 0) steerLeft();
-  else motorForward();
+  if (f1 == 0 && f2 == 0) motors.forward();
+  else if (f1 == 0 && f2 == 1) motors.steerRight();
+  else if (f1 == 1 && f2 == 0) motors.steerLeft();
+  else motors.forward();
 
   if (enableJunctionCount) {
     bool anyMiddleBlack = (m1 == 1) || (m2 == 1);
@@ -186,19 +81,19 @@ void loop() {
   switch (counter) {
 
     case 8:
-      turnRight(); delay(430);
+      motors.turnRight(); delay(430);
       counter++;
-       motorStop(); delay(300);
-      motorForward(); delay(100);
-      motorStop(); delay(300);
+       motors.stop(); delay(300);
+      motors.forward(); delay(100);
+      motors.stop(); delay(300);
      
 
-      if (blueDetectedAt == 0 && detectBlue())
+      if (blueDetectedAt == 0 && colorSensor.isBlue())
         blueDetectedAt = 8;
 
       delay(700);
-      motorBackward(); delay(50);
-      turnRight(); delay(20);
+      motors.backward(); delay(50);
+      motors.turnRight(); delay(20);
       completeTurnAndCount();
       break;
 
@@ -208,18 +103,18 @@ void loop() {
         break;
       }
 
-      turnLeft(); delay(410);
+      motors.turnLeft(); delay(410);
       counter++;
-     motorStop(); delay(300);
-      motorForward(); delay(100);
-      motorStop(); delay(300);
+     motors.stop(); delay(300);
+      motors.forward(); delay(100);
+      motors.stop(); delay(300);
 
-      if (blueDetectedAt == 0 && detectBlue())
+      if (blueDetectedAt == 0 && colorSensor.isBlue())
         blueDetectedAt = 13;
 
       delay(700);
-      motorBackward(); delay(50);
-      turnRight(); delay(30);
+      motors.backward(); delay(50);
+      motors.turnRight(); delay(30);
       completeTurnAndCount();
       break;
 
@@ -229,18 +124,18 @@ void loop() {
         break;
       }
 
-      turnLeft(); delay(420);
+      motors.turnLeft(); delay(420);
       counter++;
-     motorStop(); delay(300);
-      motorForward(); delay(100);
-      motorStop(); delay(300);
+     motors.stop(); delay(300);
+      motors.forward(); delay(100);
+      motors.stop(); delay(300);
 
-      if (blueDetectedAt == 0 && detectBlue())
+      if (blueDetectedAt == 0 && colorSensor.isBlue())
         blueDetectedAt = 18;
 
       delay(700);
-      motorBackward(); delay(50);
-      turnRight(); delay(40);
+      motors.backward(); delay(50);
+      motors.turnRight(); delay(40);
       completeTurnAndCount();
       break;
 
@@ -250,78 +145,78 @@ void loop() {
         break;
       }
 
-      turnLeft(); delay(40);
+      motors.turnLeft(); delay(40);
       completeTurnAndCount();
       break;
 
     // ===== REST OF YOUR ORIGINAL CASES (UNCHANGED) =====
 
-    case 2: baseSpeed = 80; break;
-    case 3: turnLeft(); delay(20); completeTurnAndCount(); break;
-    case 6: turnLeft(); delay(40); completeTurnAndCount(); break;
-    case 11: turnLeft(); delay(20); completeTurnAndCount(); break;
+    case 2: motors.setBaseSpeed(80); break;
+    case 3: motors.turnLeft(); delay(20); completeTurnAndCount(); break;
+    case 6: motors.turnLeft(); delay(40); completeTurnAndCount(); break;
+    case 11: motors.turnLeft(); delay(20); completeTurnAndCount(); break;
 
     case 16:
-      motorForward(); delay(40);
-      turnLeft(); delay(20);
+      motors.forward(); delay(40);
+      motors.turnLeft(); delay(20);
       completeTurnAndCount();
       break;
 
     case 23:
-      turnLeft(); delay(420);
+      motors.turnLeft(); delay(420);
       counter++;
-   motorStop(); delay(300);
-      motorForward(); delay(100);
-      motorStop(); delay(300);
-      detectBlue();
+   motors.stop(); delay(300);
+      motors.forward(); delay(100);
+      motors.stop(); delay(300);
+      colorSensor.isBlue();
       delay(700);
-      motorBackward(); delay(50);
-      turnLeft(); delay(40);
+      motors.backward(); delay(50);
+      motors.turnLeft(); delay(40);
       completeTurnAndCount();
       break;
 
-    case 26: turnLeft(); delay(40); completeTurnAndCount(); break;
-    case 28: turnRight(); delay(30); completeTurnAndCount(); break;
+    case 26: motors.turnLeft(); delay(40); completeTurnAndCount(); break;
+    case 28: motors.turnRight(); delay(30); completeTurnAndCount(); break;
 
     case 32:
-      motorForward(); delay(40);
-      motorStop(); delay(400);
-      turnLeft();
+      motors.forward(); delay(40);
+      motors.stop(); delay(400);
+      motors.turnLeft();
       completeTurnAndCount();
       break;
 
     case 33:
-      motorStop(); delay(200);
-      motorBackward(); delay(300);
-      turnRight(); delay(20);
+      motors.stop(); delay(200);
+      motors.backward(); delay(300);
+      motors.turnRight(); delay(20);
       completeTurnAndCount();
-      motorStop(); delay(200);
+      motors.stop(); delay(200);
       break;
 
-    case 35: turnRight(); delay(50); completeTurnAndCount(); break;
+    case 35: motors.turnRight(); delay(50); completeTurnAndCount(); break;
 
     case 38:
       enableJunctionCount = false;
-      motorForward(); delay(20);
-      turnRight(); delay(35);
+      motors.forward(); delay(20);
+      motors.turnRight(); delay(35);
       completeTurnAndCount();
-      motorStop(); delay(300);
-      motorForward(); delay(610);
-      turnLeft(); delay(170);
-      baseSpeed = 100;
-      motorForward(); delay(1600);
-      turnLeft(); delay(170);
-      motorForward(); delay(2000);
+      motors.stop(); delay(300);
+      motors.forward(); delay(610);
+      motors.turnLeft(); delay(170);
+      motors.setBaseSpeed(100);
+      motors.forward(); delay(1600);
+      motors.turnLeft(); delay(170);
+      motors.forward(); delay(2000);
       enableJunctionCount = true;
       break;
 
     case 39:
-      motorForward(); delay(100);
-      motorStop(); delay(500);
-      turnRight(); delay(370);
-      motorStop(); delay(200);
-      motorBackward(); delay(1300);
-      motorStop(); delay(10000);
+      motors.forward(); delay(100);
+      motors.stop(); delay(500);
+      motors.turnRight(); delay(370);
+      motors.stop(); delay(200);
+      motors.backward(); delay(1300);
+      motors.stop(); delay(10000);
       break;
 
     default:
